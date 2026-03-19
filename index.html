@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PoC: JavaScript vs WebAssembly — Fibonacci</title>
+    <style>
+        /* ── Reset y base ── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem 1rem;
+        }
+
+        h1 {
+            font-size: 1.75rem;
+            margin-bottom: 0.25rem;
+            background: linear-gradient(135deg, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            font-size: 0.95rem;
+            margin-bottom: 2rem;
+        }
+
+        /* ── Panel de controles ── */
+        .controls {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.5rem 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            align-items: flex-end;
+            max-width: 700px;
+            width: 100%;
+        }
+
+        .field { display: flex; flex-direction: column; gap: 0.35rem; }
+        .field label { font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+
+        .field input, .field select {
+            background: #0f172a;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            color: #e2e8f0;
+            padding: 0.5rem 0.75rem;
+            font-size: 1rem;
+            width: 120px;
+        }
+
+        .field input:focus, .field select:focus {
+            outline: none;
+            border-color: #818cf8;
+            box-shadow: 0 0 0 2px rgba(129, 140, 248, .25);
+        }
+
+        button {
+            background: linear-gradient(135deg, #6366f1, #818cf8);
+            border: none;
+            color: #fff;
+            padding: 0.6rem 1.6rem;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: opacity .2s, transform .1s;
+        }
+
+        button:hover { opacity: 0.9; }
+        button:active { transform: scale(0.97); }
+        button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* ── Resultados ── */
+        .results {
+            margin-top: 2rem;
+            max-width: 700px;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .card h2 {
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .card.js h2  { color: #facc15; }
+        .card.wasm h2 { color: #34d399; }
+
+        .card .value {
+            font-size: 2rem;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+
+        .card .meta {
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+
+        .winner-banner {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 1rem;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 700;
+        }
+
+        .winner-banner.wasm-wins {
+            background: rgba(52, 211, 153, 0.12);
+            border: 1px solid #34d399;
+            color: #34d399;
+        }
+
+        .winner-banner.js-wins {
+            background: rgba(250, 204, 21, 0.12);
+            border: 1px solid #facc15;
+            color: #facc15;
+        }
+
+        .winner-banner.tie {
+            background: rgba(148, 163, 184, 0.12);
+            border: 1px solid #94a3b8;
+            color: #94a3b8;
+        }
+
+        /* ── Estado / spinner ── */
+        #status {
+            margin-top: 1.5rem;
+            font-size: 0.9rem;
+            color: #94a3b8;
+            min-height: 1.2em;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 14px; height: 14px;
+            border: 2px solid #475569;
+            border-top-color: #818cf8;
+            border-radius: 50%;
+            animation: spin .6s linear infinite;
+            vertical-align: middle;
+            margin-right: 0.4rem;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Aviso ── */
+        .warning {
+            margin-top: 1rem;
+            max-width: 700px;
+            width: 100%;
+            background: rgba(251, 191, 36, 0.08);
+            border: 1px solid #fbbf24;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            font-size: 0.82rem;
+            color: #fbbf24;
+            display: none;
+        }
+
+        /* ── Responsive ── */
+        @media (max-width: 500px) {
+            .results { grid-template-columns: 1fr; }
+            .controls { flex-direction: column; align-items: stretch; }
+            .field input { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <h1>JavaScript vs WebAssembly</h1>
+    <p class="subtitle">Prueba de concepto — Fibonacci recursivo</p>
+
+    <!-- ── Controles ── -->
+    <div class="controls">
+        <div class="field">
+            <label for="inputN">Número (n)</label>
+            <input type="number" id="inputN" value="40" min="0" max="50">
+        </div>
+        <div class="field">
+            <label for="iterations">Iteraciones</label>
+            <input type="number" id="iterations" value="1" min="1" max="20">
+        </div>
+        <button id="btnRun" disabled>Ejecutar Benchmark</button>
+    </div>
+
+    <!-- ── Aviso para valores grandes ── -->
+    <div class="warning" id="warning">
+        ⚠️ Valores de <strong>n &gt; 45</strong> pueden congelar el navegador durante varios segundos
+        debido a la complejidad exponencial del algoritmo recursivo.
+    </div>
+
+    <!-- ── Estado ── -->
+    <p id="status">Cargando módulo WebAssembly…</p>
+
+    <!-- ── Resultados ── -->
+    <div class="results" id="results" style="display: none;">
+        <div class="card js">
+            <h2>JavaScript</h2>
+            <div class="value" id="jsResult">—</div>
+            <div class="meta" id="jsTime">Tiempo: —</div>
+        </div>
+        <div class="card wasm">
+            <h2>WebAssembly</h2>
+            <div class="value" id="wasmResult">—</div>
+            <div class="meta" id="wasmTime">Tiempo: —</div>
+        </div>
+        <div class="winner-banner" id="winner" style="display: none;"></div>
+    </div>
+
+    <!-- main.js carga fibonacci.wasm directamente vía WebAssembly API -->
+    <script src="main.js"></script>
+</body>
+</html>
