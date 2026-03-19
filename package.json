@@ -1,0 +1,15 @@
+{
+    "name": "poc-js-vs-webassembly",
+    "version": "1.0.0",
+    "description": "Prueba de concepto: JavaScript vs WebAssembly — Fibonacci recursivo",
+    "private": true,
+    "scripts": {
+        "build": "npx wat2wasm fibonacci.wat -o fibonacci.wasm",
+        "serve": "npx serve .",
+        "start": "npm run build && npm run serve"
+    },
+    "devDependencies": {
+        "serve": "^14.2.0",
+        "wabt": "^1.0.36"
+    }
+}
