@@ -110,7 +110,6 @@ prueba_concepto_webassembly/
 ├── package.json         # Dependencias y scripts npm
 └── README.md            # Este archivo
 ```
-
 ---
 
 ## Licencia
